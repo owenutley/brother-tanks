@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/tank_game.gd" id="1_tank_game"]
+[ext_resource type="Script" path="res://scripts/tank_hud.gd" id="2_tank_hud"]
+
+[node name="TankGame" type="Node2D"]
+script = ExtResource("1_tank_game")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(576, 324)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("2_tank_hud")
