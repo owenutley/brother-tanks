@@ -345,8 +345,9 @@ func _refresh_found_hosts() -> void:
 	if Net.found_hosts.is_empty():
 		_lan_found.add_child(_label("Looking for games...", 18, Color(0.55, 0.6, 0.7)))
 		return
-	for ip in Net.found_hosts.keys():
-		var host_name: String = Net.found_hosts[ip]["name"]
+	for id in Net.found_hosts.keys():
+		var host_name: String = Net.found_hosts[id]["name"]
+		var ip: String = Net.found_hosts[id]["ip"]
 		var btn := _button("JOIN  %s  (%s)" % [host_name, ip], Color(0.35, 0.6, 1.0), _on_join.bind(ip))
 		btn.custom_minimum_size = Vector2(0, 64)
 		btn.add_theme_font_size_override("font_size", 20)

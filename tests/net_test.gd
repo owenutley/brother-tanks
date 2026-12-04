@@ -111,7 +111,16 @@ func _host() -> void:
 
 func _client() -> void:
 	await _frames(30)  # give the host a moment
-	_check(net.join("127.0.0.1") == OK, "join() failed")
+	# Find the host the way the LAN screen does, then join the address it answered from
+	net.start_listening()
+	_check(await _until(func() -> bool: return not net.found_hosts.is_empty()), "never found the host on the LAN")
+	var host_ip := "127.0.0.1"
+	if not net.found_hosts.is_empty():
+		var found: Dictionary = net.found_hosts.values()[0]
+		host_ip = found["ip"]
+		print("[client] found %s at %s" % [found["name"], host_ip])
+	net.stop_listening()
+	_check(net.join(host_ip) == OK, "join() failed")
 	_check(await _until(func() -> bool: return net.is_client()), "never connected")
 	print("[client] connected")
 	_check(await _until(func() -> bool: return _game() != null), "match never started")

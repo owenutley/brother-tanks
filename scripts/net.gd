@@ -5,9 +5,11 @@ extends Node
 ## runs the whole game; the joining player only sends their controls and draws what the host
 ## sends back, so the two screens can never disagree.
 ##
-## Finding games: a hosting game shouts "here I am" on the LAN once a second (UDP broadcast on
-## port 24681), and the LAN screen lists every game it hears. Typing the host's IP works too,
-## for networks that block broadcasts.
+## Finding games: the LAN screen asks "anyone hosting?" about once a second (UDP, port 24681),
+## and a hosting game answers it directly. The question goes out as a broadcast AND to every
+## address on this machine's /24 subnet(s), because broadcasts often get lost: Windows sends them
+## out of only one network adapter, and many routers and phones drop them on Wi-Fi. Answers are
+## plain unicast packets, which get through almost everywhere. Typing the host's IP works too.
 ##
 ## Every RPC lives here (/root/Net exists on both machines all the time) and is handed on to
 ## the tank game when one is running. Messages from an older match are ignored (match_id).
@@ -21,19 +23,25 @@ signal hosts_changed
 const PORT := 24680
 const DISCOVERY_PORT := 24681
 const BEACON_TAG := "BROTHERTANKS1"
-## How long a found game stays listed without hearing from it again.
+const PROBE_TAG := "BROTHERTANKS1?"
+## How often the LAN screen asks, and how long a found game stays listed without answering.
+const PROBE_INTERVAL := 1.0
 const HOST_TIMEOUT_MS := 4000
 
 ## The running tank game (set by tank_game.gd), or null.
 var current_game: Node = null
 ## Bumped by the host each time a match starts; both machines then ignore older messages.
 var match_id: int = 0
-## Games heard on the LAN: ip -> {"name": String, "seen": msec}
+## Games heard on the LAN: host id -> {"name": String, "ip": String, "seen": msec}
 var found_hosts: Dictionary = {}
 
-var _beacon: PacketPeerUDP = null
-var _beacon_timer: float = 0.0
-var _listener: PacketPeerUDP = null
+## Hosting: answers "anyone hosting?" on DISCOVERY_PORT (null when not hosting or full).
+var _responder: PacketPeerUDP = null
+## LAN screen: asks around from a throwaway port and collects the answers.
+var _searcher: PacketPeerUDP = null
+var _probe_timer: float = 0.0
+## Tells one hosting game apart from another (a host on this PC answers on several addresses).
+var _host_id: String = ""
 
 
 func _ready() -> void:
@@ -46,27 +54,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _beacon:
-		_beacon_timer -= delta
-		if _beacon_timer <= 0.0:
-			_beacon_timer = 1.0
-			_beacon.put_packet(("%s|%s|%d" % [BEACON_TAG, _machine_name(), PORT]).to_utf8_buffer())
-	if _listener:
-		var changed := false
-		while _listener.get_available_packet_count() > 0:
-			var text := _listener.get_packet().get_string_from_utf8()
-			var ip := _listener.get_packet_ip()
-			var parts := text.split("|")
-			if parts.size() >= 2 and parts[0] == BEACON_TAG and ip != "":
-				if not found_hosts.has(ip):
-					changed = true
-				found_hosts[ip] = {"name": parts[1], "seen": Time.get_ticks_msec()}
-		for ip in found_hosts.keys():
-			if Time.get_ticks_msec() - int(found_hosts[ip]["seen"]) > HOST_TIMEOUT_MS:
-				found_hosts.erase(ip)
-				changed = true
-		if changed:
-			hosts_changed.emit()
+	if _responder:
+		_answer_probes()
+	if _searcher:
+		_probe_timer -= delta
+		if _probe_timer <= 0.0:
+			_probe_timer = PROBE_INTERVAL
+			_send_probes()
+		_collect_answers()
 
 
 # --- State -------------------------------------------------------------------------------------
@@ -121,7 +116,7 @@ func host() -> Error:
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = peer
-	_start_beacon()
+	_start_responder()
 	return OK
 
 
@@ -138,42 +133,107 @@ func join(ip: String) -> Error:
 
 ## Drops the connection (or stops hosting) and goes back to playing alone.
 func leave() -> void:
-	_stop_beacon()
+	_stop_responder()
 	var peer := multiplayer.multiplayer_peer
 	if peer is ENetMultiplayerPeer:
 		peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
 
-## Listen for games on the LAN (while the LAN screen is open).
+## Look for games on the LAN (while the LAN screen is open).
 func start_listening() -> void:
-	if _listener:
+	if _searcher:
 		return
-	_listener = PacketPeerUDP.new()
-	if _listener.bind(DISCOVERY_PORT) != OK:
-		# Another copy of the game on this PC is already listening; typing the IP still works.
-		_listener = null
+	_searcher = PacketPeerUDP.new()
+	_searcher.set_broadcast_enabled(true)
+	# Port 0: any free port, so two copies of the game on one PC never fight over it.
+	if _searcher.bind(0) != OK:
+		_searcher = null
+		return
+	_probe_timer = 0.0
 
 
 func stop_listening() -> void:
-	if _listener:
-		_listener.close()
-	_listener = null
+	if _searcher:
+		_searcher.close()
+	_searcher = null
 	found_hosts.clear()
 
 
-func _start_beacon() -> void:
-	_stop_beacon()
-	_beacon = PacketPeerUDP.new()
-	_beacon.set_broadcast_enabled(true)
-	_beacon.set_dest_address("255.255.255.255", DISCOVERY_PORT)
-	_beacon_timer = 0.0
+## Where to send "anyone hosting?": broadcasts, every address on each local /24, and this PC.
+func _probe_targets() -> PackedStringArray:
+	var targets := PackedStringArray(["255.255.255.255", "127.0.0.1"])
+	for ip in local_ips():
+		var parts := ip.split(".")
+		if parts.size() != 4:
+			continue
+		var prefix := "%s.%s.%s." % [parts[0], parts[1], parts[2]]
+		for i in range(1, 256):  # .255 is the subnet's own broadcast address
+			targets.append(prefix + str(i))
+	return targets
 
 
-func _stop_beacon() -> void:
-	if _beacon:
-		_beacon.close()
-	_beacon = null
+func _send_probes() -> void:
+	var probe := PROBE_TAG.to_utf8_buffer()
+	for ip in _probe_targets():
+		_searcher.set_dest_address(ip, DISCOVERY_PORT)
+		_searcher.put_packet(probe)
+
+
+func _collect_answers() -> void:
+	var changed := false
+	var now := Time.get_ticks_msec()
+	while _searcher.get_available_packet_count() > 0:
+		var text := _searcher.get_packet().get_string_from_utf8()
+		var ip := _searcher.get_packet_ip()
+		var parts := text.split("|")
+		# BROTHERTANKS1|id|name|port
+		if parts.size() < 4 or parts[0] != BEACON_TAG or ip == "":
+			continue
+		var id := parts[1]
+		if not found_hosts.has(id):
+			found_hosts[id] = {"name": parts[2], "ip": ip, "seen": now}
+			changed = true
+		else:
+			var entry: Dictionary = found_hosts[id]
+			entry["seen"] = now
+			# A host on this PC answers on 127.0.0.1 and on its LAN address: show the LAN one.
+			if String(entry["ip"]).begins_with("127.") and not ip.begins_with("127."):
+				entry["ip"] = ip
+				changed = true
+	for id in found_hosts.keys():
+		if now - int(found_hosts[id]["seen"]) > HOST_TIMEOUT_MS:
+			found_hosts.erase(id)
+			changed = true
+	if changed:
+		hosts_changed.emit()
+
+
+func _start_responder() -> void:
+	_stop_responder()
+	_responder = PacketPeerUDP.new()
+	if _responder.bind(DISCOVERY_PORT) != OK:
+		# Something else holds the port; the brother can still type our IP.
+		_responder = null
+		return
+	if _host_id == "":
+		_host_id = "%x" % (randi() ^ Time.get_ticks_usec())
+
+
+func _stop_responder() -> void:
+	if _responder:
+		_responder.close()
+	_responder = null
+
+
+func _answer_probes() -> void:
+	var answer := ("%s|%s|%s|%d" % [BEACON_TAG, _host_id, _machine_name(), PORT]).to_utf8_buffer()
+	while _responder.get_available_packet_count() > 0:
+		var text := _responder.get_packet().get_string_from_utf8()
+		if text != PROBE_TAG:
+			continue
+		_responder.set_dest_address(_responder.get_packet_ip(), _responder.get_packet_port())
+		_responder.put_packet(answer)
 
 
 func _machine_name() -> String:
@@ -186,13 +246,13 @@ func _machine_name() -> String:
 
 func _on_peer_connected(_id: int) -> void:
 	if multiplayer.is_server():
-		_stop_beacon()  # the game's full
+		_stop_responder()  # the game's full
 		peer_joined.emit()
 
 
 func _on_peer_disconnected(_id: int) -> void:
 	if multiplayer.is_server():
-		_start_beacon()
+		_start_responder()
 		peer_left.emit()
 		if current_game:
 			current_game.on_peer_left()
