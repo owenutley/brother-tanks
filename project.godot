@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Brother Tanks"
-config/description="Endless top-down tank battles."
+config/description="Top-down tank battles: a campaign, endless mode, and LAN co-op."
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -19,11 +19,17 @@ config/icon="res://icon.svg"
 [autoload]
 
 Game="*res://scripts/game.gd"
+Net="*res://scripts/net.gd"
 
 [display]
 
+window/size/viewport_width=720
+window/size/viewport_height=1280
+window/size/window_width_override=450
+window/size/window_height_override=800
 window/stretch/mode="canvas_items"
-window/handheld/orientation=4
+window/stretch/aspect="expand"
+window/handheld/orientation=1
 
 [input]
 
