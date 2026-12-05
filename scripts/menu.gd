@@ -18,7 +18,7 @@ const Campaign := preload("res://scripts/campaign.gd")
 
 var _tanks: Array[Dictionary] = []
 var _time: float = 0.0
-var _screen := Vector2(720, 1280)
+var _screen := Vector2(1280, 720)
 
 var _main_box: VBoxContainer
 var _campaign_box: VBoxContainer
@@ -39,7 +39,7 @@ var _lan_leave_btn: Button
 func _ready() -> void:
 	_screen = get_viewport_rect().size
 	for i in TANK_COLORS.size():
-		var pos := Vector2(randf_range(80, _screen.x - 80), randf_range(_screen.y * 0.7, _screen.y - 60))
+		var pos := Vector2(randf_range(80, _screen.x - 80), randf_range(80, _screen.y - 80))
 		_tanks.append({
 			"pos": pos,
 			"target": pos,
@@ -89,8 +89,8 @@ func _process(delta: float) -> void:
 	for t in _tanks:
 		var to: Vector2 = t["target"] - t["pos"]
 		if to.length() < 6.0:
-			# Next stop somewhere in the lower part of the screen, below the buttons
-			t["target"] = Vector2(randf_range(60, _screen.x - 60), randf_range(_screen.y * 0.68, _screen.y - 50))
+			# Next stop anywhere on screen (the darkening keeps the buttons readable)
+			t["target"] = Vector2(randf_range(60, _screen.x - 60), randf_range(60, _screen.y - 60))
 			continue
 		var want := to.angle()
 		t["angle"] = lerp_angle(t["angle"], want, minf(1.0, delta * 3.0))
@@ -133,11 +133,14 @@ func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 
+	# Wide screen: the title on the left half, the buttons on the right half.
 	var top := VBoxContainer.new()
-	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	top.offset_left = -340
-	top.offset_right = 340
-	top.offset_top = 70
+	top.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	top.offset_left = 40
+	top.offset_right = 600
+	top.offset_top = -220
+	top.offset_bottom = 220
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_theme_constant_override("separation", 8)
 	layer.add_child(top)
 
@@ -169,9 +172,9 @@ func _build_ui() -> void:
 func _panel_box(layer: CanvasLayer) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	box.offset_left = -270
-	box.offset_right = 270
-	box.offset_top = 340
+	box.offset_left = 60
+	box.offset_right = 580
+	box.offset_top = 180
 	box.add_theme_constant_override("separation", 16)
 	layer.add_child(box)
 	return box
@@ -193,8 +196,10 @@ func _build_main() -> void:
 
 
 func _build_campaign() -> void:
-	_campaign_box.offset_left = -310
-	_campaign_box.offset_right = 310
+	_campaign_box.offset_left = 20
+	_campaign_box.offset_right = 610
+	_campaign_box.offset_top = 36
+	_campaign_box.add_theme_constant_override("separation", 12)
 	_campaign_box.add_child(_label("CAMPAIGN", 32, Color(1.0, 0.75, 0.3)))
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -207,7 +212,7 @@ func _build_campaign() -> void:
 		var text := "%d.  %s" % [i + 1, "LOCKED" if locked else lv["name"]]
 		var col := Color(0.4, 0.44, 0.52) if locked else (Color(1.0, 0.55, 0.12) if i == Campaign.LEVELS.size() - 1 else Color(1.0, 0.75, 0.3))
 		var btn := _button(text, col, Game.start_campaign.bind(i))
-		btn.custom_minimum_size = Vector2(305, 70)
+		btn.custom_minimum_size = Vector2(290, 62)
 		btn.add_theme_font_size_override("font_size", 22)
 		btn.disabled = locked
 		btn.tooltip_text = "" if locked else String(lv["brief"])
@@ -219,8 +224,9 @@ func _build_campaign() -> void:
 
 
 func _build_lan() -> void:
-	_lan_box.offset_left = -310
-	_lan_box.offset_right = 310
+	_lan_box.offset_left = 20
+	_lan_box.offset_right = 610
+	_lan_box.offset_top = 36
 	_lan_box.add_child(_label("LAN CO-OP", 32, Color(0.35, 0.6, 1.0)))
 	_lan_status = _label("", 20, Color(0.85, 0.88, 0.95))
 	_lan_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

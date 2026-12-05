@@ -1,10 +1,10 @@
 # Brother Tanks
 
-Top-down tank battles for phones (played upright) and PCs, made with [Godot 4](https://godotengine.org/download) (4.7). Built from **Tank Arena**, the game behind the red door in Game1: the same arena, tanks, bouncing bullets and stage generator, as a standalone game with a campaign, an endless mode, and LAN co-op for two brothers.
+Top-down tank battles for phones (played sideways) and PCs, made with [Godot 4](https://godotengine.org/download) (4.7). Built from **Tank Arena**, the game behind the red door in Game1: the same arena, tanks, bouncing bullets and stage generator, as a standalone game with a campaign, an endless mode, and LAN co-op for two brothers.
 
 ## How it plays
 - **Menu:** Campaign, Endless (or Space / Enter), LAN Co-op, Quit (not on the web).
-- **The arena:** 13 × 19 cells, tall to fit a phone held upright, with the bottom of the screen left free for your thumbs. You roll in from the red doorway in the left wall. Enemy tanks come through the three doors on the other walls. Shells bounce twice; **ricochets hurt you too** (and your brother).
+- **The arena:** 19 × 13 cells, wide to fit a phone held sideways, in the middle of the screen with the stats and your thumbs on either side. You roll in from the red doorway in the left wall. Enemy tanks come through the three doors on the other walls. Shells bounce twice; **ricochets hurt you too** (and your brother).
 - **Tiles:** stone (shells bounce), wooden crates (one shell breaks them, 2 pts), **water** (tanks can't cross it, shells fly over), **explosive barrels** (shoot one and everything within about 2½ cells is caught: crates, tanks, you, and other barrels, which chain).
 - **Enemies:** **Scout** (yellow, slow, 15 pts), **Striker** (teal, faster, bounces its shots once, 25 pts), **Viper** (violet, fastest, 2-shot bursts, hunts for bank shots, 40 pts), **Brute** (steel, slow, takes 3 hits, 60 pts), and the **Warlord** (campaign boss: 16 hits, fires fans of 3 shells, calls for backup at ⅔ and ⅓ health, 500 pts).
 - **Campaign:** 10 hand-made levels: Boot Camp, Crate Alley, The Moat, Powder Keg, Bank Vault, Iron Wall, Crossroads, Ambush, The Gauntlet, The Warlord. Beat one to unlock the next (saved). 3 lives per level; lose them and you retry the level. Clearing a level gives 100 × its number.
@@ -29,7 +29,7 @@ Co-op rules: the brothers share **5 team lives**, and there are two brother move
 
 How it works: the host runs the whole game. The joining brother sends only their controls (60 times a second) and draws the world the host sends back (60 snapshots a second, packed into 16-bit numbers so each fits in one packet). Score, the map changing, banners and end-of-round messages go separately, on a reliable channel. All the network code is in `scripts/net.gd`; the host and client halves of the game are at the bottom of `scripts/tank_game.gd`.
 
-**Controls:** WASD / arrows to drive, mouse to aim, left click or Space to shoot (5 shells, reloading one at a time), Esc to pause. On a touchscreen: the left thumb drives and the right thumb aims; lift it to fire (a quick tap fires straight ahead).
+**Controls:** WASD / arrows to drive, mouse to aim, left click or Space to shoot (5 shells, reloading one at a time), Esc to pause. On a touchscreen: the left thumb drives and the right thumb aims; lift it to fire (a quick tap fires straight ahead). The **II** button in the top right pauses.
 
 ## How to run
 Open Godot → **Import** → pick this folder's `project.godot` → **Import & Edit** → **F5**.
@@ -46,7 +46,7 @@ To try LAN co-op on one PC: in the editor, **Debug → Customize Run Instances �
 ## Project layout
 - `scripts/game.gd` – autoload `Game`: the mode being played, the run's score, the saved best and campaign progress, touch detection, and fades between the menu and the game
 - `scripts/net.gd` – autoload `Net`: hosting, joining, finding games on the LAN, and every network message
-- `scripts/campaign.gd` – the 10 campaign levels as 13 × 19 text maps (legend at the top of the file: edit them or add more)
+- `scripts/campaign.gd` – the 10 campaign levels as 19 × 13 text maps (legend at the top of the file: edit them or add more)
 - `scenes/menu.tscn`, `scripts/menu.gd` – the title menu (main, campaign level select, LAN lobby), with a few tanks roaming the background
 - `scenes/tank_game.tscn`, `scripts/tank_game.gd` – the game loop (from Game1's `tank_arena.gd`): arena, players, enemies and their aiming, bullets, barrels, stages and levels, and the LAN host/client sync
 - `scripts/tank_hud.gd` – score, lives, stage, shells, upgrades, banners, the upgrade cards, pause menu, and the game over / level clear / level failed panel (from Game1's `tank_hud.gd`)

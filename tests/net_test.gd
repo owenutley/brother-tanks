@@ -137,8 +137,9 @@ func _client() -> void:
 		g._pending_local_shot = true
 		await _frames(20)
 	_check(await _until(func() -> bool: return _count_barrels(g) == 0), "barrels never went off on the client")
+	# The points (tanks caught in the blasts) can land a moment after the map changes
+	_check(await _until(func() -> bool: return g._score > 0), "score never arrived")
 	print("[client] barrels gone, score %d" % g._score)
-	_check(g._score > 0, "score never arrived")
 	_check(g._enemies.is_empty() or Vector2(g._enemies[0]["pos"]) != start_pos, "enemies never moved on the client")
 	_check(await _until(func() -> bool: return _game() != null and _game().get_instance_id() != g_id and _game()._mode == "endless"), "endless restart never arrived")
 	print("[client] endless restart ok")

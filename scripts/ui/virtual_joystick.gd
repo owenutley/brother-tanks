@@ -17,6 +17,9 @@ extends Control
 ## Take touches from the right side of the screen instead (for a second, aiming stick).
 @export var zone_on_right: bool = false
 
+## Touches that start on one of these (while it's showing) are left to it, e.g. a pause button.
+var ignore_controls: Array = []
+
 ## Sent when the finger lifts, with where the stick was pointing just before (ZERO for a tap).
 signal released(last_axis: Vector2)
 
@@ -64,6 +67,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _in_zone(p: Vector2) -> bool:
+	for c in ignore_controls:
+		if is_instance_valid(c) and c.is_visible_in_tree() and c.get_global_rect().has_point(p):
+			return false
 	var w := get_viewport_rect().size.x
 	if zone_on_right:
 		return p.x > w * (1.0 - zone_width)

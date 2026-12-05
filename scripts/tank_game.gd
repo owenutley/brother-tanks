@@ -10,8 +10,8 @@ extends Node2D
 ## tanks) instead of hurting him, and a brother who goes down leaves a wreck the other can drive
 ## up to and revive, for free, before it costs a team life.
 ##
-## 13x19 grid of 20x20 px cells, tall for a phone held upright; the camera zooms in 2x and sits
-## the arena near the top, leaving the bottom of the screen for thumbs. You roll in from the red
+## 19x13 grid of 20x20 px cells, wide for a phone held sideways; the camera zooms in 2x and
+## centres the arena, leaving the sides of the screen for the HUD and thumbs. You roll in from the red
 ## doorway in the left wall; enemies come through 3 doors on the other walls (top, right, bottom). Bullets fly at constant speed and
 ## bounce off walls, stone and doorways; they break crates, set off barrels and fly over water.
 ## Ricochets (any player shell that has bounced) hurt players too, brothers included.
@@ -21,30 +21,30 @@ extends Node2D
 
 const Campaign := preload("res://scripts/campaign.gd")
 
-const GRID_COLS := 13
-const GRID_ROWS := 19
+const GRID_COLS := 19
+const GRID_ROWS := 13
 const CELL_SIZE := 20.0
 const ARENA_ORIGIN := Vector2(50.0, 100.0)
 const ARENA_SIZE := Vector2(GRID_COLS * CELL_SIZE, GRID_ROWS * CELL_SIZE)
-## The view: 2x zoom on a 720x1280 screen shows 360x640 of the world. The arena sits a little
-## above the middle, so the bottom of the screen is free for the touch sticks.
+## The view: 2x zoom on a 1280x720 screen shows 640x360 of the world. The arena (420x300 with
+## its walls) sits in the middle, leaving a strip down each side for the HUD and the thumbs.
 const CAMERA_ZOOM := 2.0
-const CAMERA_CENTER := ARENA_ORIGIN + Vector2(ARENA_SIZE.x * 0.5, ARENA_SIZE.y * 0.5 + 45.0)
+const CAMERA_CENTER := ARENA_ORIGIN + ARENA_SIZE * 0.5
 
 ## The red doorway in the left wall you roll in (and respawn) from.
-const EXIT_DOOR_ROWS := Vector2i(9, 10)
+const EXIT_DOOR_ROWS := Vector2i(5, 7)
 ## Three enemy spawn doors on the walls you didn't enter from (top, right, bottom).
 const SPAWN_DOORS: Array[Dictionary] = [
-	{"wall": "top", "cells": [Vector2i(5, -1), Vector2i(6, -1), Vector2i(7, -1)], "spawn_cell": Vector2i(6, 1), "dir": Vector2.DOWN},
-	{"wall": "right", "cells": [Vector2i(13, 9), Vector2i(13, 10)], "spawn_cell": Vector2i(11, 9), "dir": Vector2.LEFT},
-	{"wall": "bottom", "cells": [Vector2i(5, 19), Vector2i(6, 19), Vector2i(7, 19)], "spawn_cell": Vector2i(6, 17), "dir": Vector2.UP},
+	{"wall": "top", "cells": [Vector2i(8, -1), Vector2i(9, -1), Vector2i(10, -1)], "spawn_cell": Vector2i(9, 1), "dir": Vector2.DOWN},
+	{"wall": "right", "cells": [Vector2i(19, 5), Vector2i(19, 6), Vector2i(19, 7)], "spawn_cell": Vector2i(17, 6), "dir": Vector2.LEFT},
+	{"wall": "bottom", "cells": [Vector2i(8, 13), Vector2i(9, 13), Vector2i(10, 13)], "spawn_cell": Vector2i(9, 11), "dir": Vector2.UP},
 ]
 ## Kept clear of blocks in endless layouts: the doors and the cells in front of them.
 const CLEAR_ZONES: Array[Rect2i] = [
-	Rect2i(0, 7, 3, 6),    # Left (player) door
-	Rect2i(4, 0, 5, 3),    # Top door
-	Rect2i(10, 7, 3, 6),   # Right door
-	Rect2i(4, 16, 5, 3),   # Bottom door
+	Rect2i(0, 4, 3, 5),    # Left (player) door
+	Rect2i(7, 0, 5, 3),    # Top door
+	Rect2i(16, 4, 3, 5),   # Right door
+	Rect2i(7, 10, 5, 3),   # Bottom door
 ]
 
 const PLAYER_SPEED := 85.0
@@ -323,6 +323,7 @@ func _setup_touch_controls() -> void:
 	_aim_joystick.offset_top = -156
 	_aim_joystick.offset_right = -28
 	_aim_joystick.offset_bottom = -32
+	_aim_joystick.ignore_controls = [_hud.pause_button]
 	layer.add_child(_aim_joystick)
 	_aim_joystick.released.connect(_on_aim_released)
 
@@ -336,8 +337,8 @@ func _setup_touch_controls() -> void:
 ## share it, red on the top row and blue on the bottom one.
 func _player_start_pos(idx: int) -> Vector2:
 	if _players.size() <= 1 and idx == 0:
-		return _cell_center(Vector2i(1, EXIT_DOOR_ROWS.x)) + Vector2(0.0, CELL_SIZE * 0.5)
-	return _cell_center(Vector2i(1, EXIT_DOOR_ROWS.x + idx))
+		return _cell_center(Vector2i(1, (EXIT_DOOR_ROWS.x + EXIT_DOOR_ROWS.y) / 2))
+	return _cell_center(Vector2i(1, EXIT_DOOR_ROWS.y if idx == 1 else EXIT_DOOR_ROWS.x))
 
 
 func _new_player(idx: int) -> Dictionary:
@@ -395,8 +396,10 @@ func _place_player(p: Dictionary, invuln: float) -> void:
 		_local_turret = 0.0
 
 
-## Lifting the aiming thumb fires: along the stick if it was pushed, or straight ahead on a tap.
+## Lifting the aiming thumb fires: along the stick if it was pushed, or in the last aimed direction on a tap.
 func _on_aim_released(last_axis: Vector2) -> void:
+	if _hud.is_menu_open():
+		return  # that was a tap on a menu button, not a shot
 	if last_axis.length() > 0.05:
 		_local_turret = last_axis.angle()
 	_pending_local_shot = true
@@ -440,8 +443,6 @@ func _read_local_input() -> Dictionary:
 		move_dir = move_dir.normalized()
 
 	var aim := _aim_stick_axis()
-	if move_dir.length() > 0.05 and not _using_mouse_aim and aim == Vector2.ZERO:
-		_local_turret = move_dir.angle()
 	if aim != Vector2.ZERO:
 		_using_mouse_aim = false
 		_local_turret = aim.angle()
@@ -1519,6 +1520,8 @@ func _build_stage_grid(stage_num: int) -> void:
 
 	# Symmetric stone pillars + wooden box clusters. Stages 1-8 use hand-made layouts
 	# (alternating denser cover and more open arenas); stage 9+ cycles through 3-8.
+	# The layouts below are written upright (13 wide, 19 tall, as the arena once was) and
+	# turned on their side to fit the wide arena afterwards.
 	var stone_coords: Array[Vector2i] = []
 	var wood_coords: Array[Vector2i] = []
 	var barrel_coords: Array[Vector2i] = []
@@ -1569,6 +1572,9 @@ func _build_stage_grid(stage_num: int) -> void:
 			_add_mirrored_rect(stone_coords, 3, 5, 1, 1)
 			wood_coords.append_array([Vector2i(6, 4), Vector2i(6, 14)])
 
+	stone_coords = _transposed(stone_coords)
+	wood_coords = _transposed(wood_coords)
+	barrel_coords = _transposed(barrel_coords)
 	for c in stone_coords:
 		if not _in_clear_zone(c, clear_zones):
 			_grid[c.y][c.x] = Tile.STONE
@@ -1591,15 +1597,24 @@ func _build_stage_grid(stage_num: int) -> void:
 					_grid[cc.y][cc.x] = Tile.EMPTY
 
 
+## In upright layout coordinates (GRID_ROWS wide, GRID_COLS tall): see _build_stage_grid.
 func _add_mirrored_rect(out: Array[Vector2i], x0: int, y0: int, w: int, h: int) -> void:
 	for dy in h:
 		for dx in w:
 			var cx := x0 + dx
 			var cy := y0 + dy
 			out.append(Vector2i(cx, cy))
-			out.append(Vector2i(GRID_COLS - 1 - cx, cy))
-			out.append(Vector2i(cx, GRID_ROWS - 1 - cy))
-			out.append(Vector2i(GRID_COLS - 1 - cx, GRID_ROWS - 1 - cy))
+			out.append(Vector2i(GRID_ROWS - 1 - cx, cy))
+			out.append(Vector2i(cx, GRID_COLS - 1 - cy))
+			out.append(Vector2i(GRID_ROWS - 1 - cx, GRID_COLS - 1 - cy))
+
+
+## Upright layout cells turned on their side, to fit the wide arena.
+func _transposed(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for c in cells:
+		out.append(Vector2i(c.y, c.x))
+	return out
 
 
 func _in_clear_zone(cell: Vector2i, zones: Array[Rect2i]) -> bool:

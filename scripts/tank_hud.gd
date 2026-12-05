@@ -27,6 +27,8 @@ var _pause_overlay: Control
 var _pause_title: Label
 var _pause_quit: Button
 var _hint: Label
+## Touch screens only: opens the pause menu (Esc does on a keyboard).
+var pause_button: Button
 var _upgrades_label: Label
 var _pick_overlay: Control
 var _pick_title: Label
@@ -145,77 +147,80 @@ func update_upgrades(summary: String) -> void:
 
 
 func _build_ui() -> void:
-	# Two rows across the top: score and best, then lives, stage and tanks left
-	var rows := VBoxContainer.new()
-	rows.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	rows.offset_left = 24
-	rows.offset_top = 14
-	rows.offset_right = -24
-	rows.offset_bottom = 120
-	rows.add_theme_constant_override("separation", 4)
-	add_child(rows)
+	# The arena fills the middle of the wide screen; the stats sit in the strips either side.
+	# Left: score, best and lives. Right: stage, tanks left, shells, and this run's upgrades.
+	var left := VBoxContainer.new()
+	left.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	left.offset_left = 18
+	left.offset_top = 16
+	left.offset_right = 210
+	left.offset_bottom = 300
+	left.add_theme_constant_override("separation", 6)
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(left)
 
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 24)
-	rows.add_child(top)
-	var second := HBoxContainer.new()
-	second.add_theme_constant_override("separation", 24)
-	rows.add_child(second)
+	var right := VBoxContainer.new()
+	right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	right.offset_left = -210
+	right.offset_top = 16
+	right.offset_right = -18
+	right.offset_bottom = 400
+	right.add_theme_constant_override("separation", 6)
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(right)
 
-	_score_label = _make_label("SCORE: 0", 26, Color.WHITE)
-	_best_label = _make_label("BEST: 0", 22, Color(0.8, 0.85, 0.95))
+	_score_label = _make_label("SCORE: 0", 24, Color.WHITE)
+	_best_label = _make_label("BEST: 0", 20, Color(0.8, 0.85, 0.95))
+	_lives_label = _make_label("LIVES: 3", 20, Color(1.0, 0.5, 0.45))
 	_stage_label = _make_label("STAGE 1", 22, Color(1.0, 0.45, 0.45))
-	_tanks_label = _make_label("TANKS: 2", 22, Color(0.95, 0.8, 0.4))
-	_lives_label = _make_label("LIVES: 3", 22, Color(1.0, 0.5, 0.45))
+	_tanks_label = _make_label("TANKS: 2", 20, Color(0.95, 0.8, 0.4))
+	for l in [_score_label, _best_label, _lives_label]:
+		left.add_child(l)
 
-	top.add_child(_score_label)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(spacer)
-	top.add_child(_best_label)
-	second.add_child(_lives_label)
-	var spacer2 := Control.new()
-	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	second.add_child(spacer2)
-	second.add_child(_stage_label)
-	second.add_child(_tanks_label)
+	# Touch screens have no Esc key: a pause button in the top right corner instead.
+	pause_button = _make_button("II", Color(0.55, 0.62, 0.75), func() -> void:
+		if not is_menu_open():
+			set_paused(true)
+	)
+	pause_button.custom_minimum_size = Vector2(64, 56)
+	pause_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	pause_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	pause_button.visible = Game.is_touch_device
+	right.add_child(pause_button)
+	Game.touch_mode_changed.connect(func(enabled: bool) -> void: pause_button.visible = enabled)
 
-	# Shell magazine + reload bar for the next shell, and this run's upgrades
-	var reload_box := HBoxContainer.new()
-	reload_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	reload_box.offset_left = 24
-	reload_box.offset_top = 84
-	reload_box.offset_right = -24
-	reload_box.offset_bottom = 110
-	reload_box.add_theme_constant_override("separation", 12)
-	add_child(reload_box)
+	for l in [_stage_label, _tanks_label]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		right.add_child(l)
 
+	# Shell magazine + reload bar for the next shell
 	_reload_label = _make_label("SHELLS 5/5", 18, Color(1.0, 0.55, 0.5))
-	reload_box.add_child(_reload_label)
+	_reload_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right.add_child(_reload_label)
 
 	_reload_bar = ProgressBar.new()
-	_reload_bar.custom_minimum_size = Vector2(160, 14)
-	_reload_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_reload_bar.custom_minimum_size = Vector2(150, 14)
+	_reload_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_reload_bar.show_percentage = false
 	_reload_bar.max_value = 100.0
 	_reload_bar.value = 100.0
-	reload_box.add_child(_reload_bar)
+	_reload_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(_reload_bar)
 
 	_upgrades_label = _make_label("", 15, Color(1.0, 0.85, 0.5))
-	_upgrades_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_upgrades_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_upgrades_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_upgrades_label.clip_text = true
-	reload_box.add_child(_upgrades_label)
+	_upgrades_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_upgrades_label.max_lines_visible = 6
+	right.add_child(_upgrades_label)
 
 	_hint = _make_label("WASD/Arrows: Move  |  Mouse/Space: Shoot  |  Esc: Pause", 16, Color(0.7, 0.74, 0.82, 0.85))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_hint.offset_left = 24
-	_hint.offset_top = -70
+	_hint.offset_top = -52
 	_hint.offset_right = -24
-	_hint.offset_bottom = -16
+	_hint.offset_bottom = -12
 	_hint.visible = not Game.is_touch_device
 	add_child(_hint)
 	Game.touch_mode_changed.connect(func(enabled: bool) -> void: _hint.visible = not enabled)
@@ -322,6 +327,11 @@ func _build_pause_menu() -> void:
 		_on_menu.call()
 	)
 	vbox.add_child(_pause_quit)
+
+
+## True while a menu, the upgrade cards or the end-of-round panel covers the arena.
+func is_menu_open() -> bool:
+	return _pause_overlay.visible or _pick_overlay.visible or _game_over_panel.visible
 
 
 ## In a LAN game the menu opens but the game keeps going: your brother's still playing.
